@@ -1,4 +1,4 @@
-![NAVSTRA Banner](navstra.banner.png)
+![NAVSTRA Naval Command Console](console-preview.jpg)
 
 # NAVSTRA v3.0 — Naval Command Console
 
