@@ -38,6 +38,20 @@ function nearestSample(meta, mouseX) {
   return best;
 }
 
+function updateTooltipContent(el, heading, rows) {
+  el.replaceChildren();
+  const titleEl = document.createElement("div");
+  titleEl.style.fontWeight = "700";
+  titleEl.textContent = heading;
+  el.appendChild(titleEl);
+  for (const row of rows) {
+    const line = document.createElement("div");
+    line.style.color = row.color;
+    line.textContent = row.text;
+    el.appendChild(line);
+  }
+}
+
 export default function TelemetryCharts({ history = [], latest = null }) {
   const kalmanCanvasRef = useRef(null);
   const baroCanvasRef = useRef(null);
@@ -50,7 +64,9 @@ export default function TelemetryCharts({ history = [], latest = null }) {
   const kalmanMetaRef = useRef(null);
   const baroMetaRef = useRef(null);
 
-  dataRef.current = history;
+  useEffect(() => {
+    dataRef.current = history;
+  }, [history]);
 
   useEffect(() => {
     const kCanvas = kalmanCanvasRef.current;
@@ -172,6 +188,13 @@ export default function TelemetryCharts({ history = [], latest = null }) {
         ctx.strokeStyle = "#38bdf8";
         ctx.lineWidth = 2.6;
         ctx.stroke();
+      } else if (rows.length === 1) {
+        const r = rows[0];
+        const x = xOf(Number(r.Time_ms) / 1000);
+        ctx.fillStyle = "#fb923c";
+        ctx.beginPath(); ctx.arc(x, yP(Number(r.Bubble_P) || 0), 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#38bdf8";
+        ctx.beginPath(); ctx.arc(x, yK(Number(r.Kalman_Gain) || 0), 4, 0, Math.PI * 2); ctx.fill();
       }
 
       // Hover crosshair
@@ -313,6 +336,15 @@ export default function TelemetryCharts({ history = [], latest = null }) {
         ctx.strokeStyle = "#f87171";
         ctx.lineWidth = 2.2;
         ctx.stroke();
+      } else if (rows.length === 1) {
+        const r = rows[0];
+        const x = xOf(Number(r.Time_ms) / 1000);
+        ctx.fillStyle = "#00e5a0";
+        ctx.beginPath(); ctx.arc(x, yOf(Number(r.Baro_Alt) || 0), 4, 0, Math.PI * 2); ctx.fill();
+        if (r.GPS_Alt !== null && r.GPS_Alt !== undefined) {
+          ctx.fillStyle = "#f87171";
+          ctx.beginPath(); ctx.arc(x, yOf(Number(r.GPS_Alt)), 4, 0, Math.PI * 2); ctx.fill();
+        }
       }
 
       // Hover crosshair
@@ -349,10 +381,14 @@ export default function TelemetryCharts({ history = [], latest = null }) {
       kalmanHoverRef.current = mx;
       const r = nearestSample(meta, mx);
       if (!r) return;
-      tt.innerHTML =
-        `<b>${(Number(r.Time_ms) / 1000).toFixed(1)}s</b> (${r.Mode})<br>` +
-        `<span style="color:#38bdf8">K: ${Number(r.Kalman_Gain).toFixed(3)}</span><br>` +
-        `<span style="color:#fb923c">P: ${Number(r.Bubble_P).toFixed(2)} m²</span>`;
+      updateTooltipContent(
+        tt,
+        `${(Number(r.Time_ms) / 1000).toFixed(1)}s (${r.Mode})`,
+        [
+          { color: "#38bdf8", text: `K: ${Number(r.Kalman_Gain).toFixed(3)}` },
+          { color: "#fb923c", text: `P: ${Number(r.Bubble_P).toFixed(2)} m²` },
+        ]
+      );
       tt.style.display = "block";
       tt.style.left = `${Math.max(8, mx + 12 + 150 > rect.width ? mx - 154 : mx + 12)}px`;
       tt.style.top = "12px";
@@ -384,11 +420,11 @@ export default function TelemetryCharts({ history = [], latest = null }) {
         r.GPS_Alt === null || r.GPS_Alt === undefined
           ? "—"
           : `${(Number(r.GPS_Alt) - Number(r.Baro_Alt)).toFixed(1)} m`;
-      tt.innerHTML =
-        `<b>${(Number(r.Time_ms) / 1000).toFixed(1)}s</b><br>` +
-        `<span style="color:#00e5a0">Baro: ${Number(r.Baro_Alt).toFixed(2)} m</span><br>` +
-        `<span style="color:#f87171">GPS: ${gStr}</span><br>` +
-        `<span style="color:#9ec5e8">ΔAlt: ${dStr}</span>`;
+      updateTooltipContent(tt, `${(Number(r.Time_ms) / 1000).toFixed(1)}s`, [
+        { color: "#00e5a0", text: `Baro: ${Number(r.Baro_Alt).toFixed(2)} m` },
+        { color: "#f87171", text: `GPS: ${gStr}` },
+        { color: "#9ec5e8", text: `ΔAlt: ${dStr}` },
+      ]);
       tt.style.display = "block";
       tt.style.left = `${Math.max(8, mx + 12 + 150 > rect.width ? mx - 154 : mx + 12)}px`;
       tt.style.top = "12px";

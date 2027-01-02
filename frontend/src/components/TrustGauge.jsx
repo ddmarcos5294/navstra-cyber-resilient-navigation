@@ -23,7 +23,7 @@ function buildArc(startVal, endVal) {
 
 export default function TrustGauge({ value = 0, prevValue = null }) {
   const trust = Math.max(0, Math.min(100, Number(value) || 0));
-  const prev = prevValue != null ? Math.max(0, Math.min(100, Number(prevValue))) : trust;
+  const prev = prevValue !== null && prevValue !== undefined ? Math.max(0, Math.min(100, Number(prevValue))) : trust;
   const delta = trust - prev;
 
   const { stroke, zoneLabel, deltaColor } = useMemo(() => {

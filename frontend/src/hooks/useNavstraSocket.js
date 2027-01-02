@@ -41,23 +41,26 @@ export function useNavstraSocket(wsUrl = DEFAULT_WS_URL) {
   const reconnectDelayRef = useRef(1000);
   const unmountedRef = useRef(false);
 
-  // Refs for accurate edge-trigger logic without stale closures
+  // Refs for accurate edge-trigger logic without stale closures or StrictMode side-effects
   const latestRef = useRef(null);
+  const historyRef = useRef([]);
   const prevBelow40Ref = useRef(false);
   const prevAttackFlagRef = useRef(false);
   const prevModeRef = useRef(null);
   const attackStartMsRef = useRef(null);
   const lastSampleKeyRef = useRef(null);
+  const eventSeqRef = useRef(0);
 
   const pushEvent = useCallback((level, tag, msg, timeMs) => {
     const tMs =
-      timeMs != null
+      timeMs !== null && timeMs !== undefined
         ? timeMs
         : latestRef.current
         ? latestRef.current.Time_ms
         : 0;
+    eventSeqRef.current += 1;
     const entry = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: `ev-${Date.now()}-${eventSeqRef.current}`,
       wall_ts: nowWallTs(),
       mission_ts: formatMissionTs(tMs),
       level,
@@ -73,6 +76,7 @@ export function useNavstraSocket(wsUrl = DEFAULT_WS_URL) {
   }, [pushEvent]);
 
   const resetLocalBenchmarks = useCallback(() => {
+    historyRef.current = [];
     setHistory([]);
     setPrev(null);
     setTimeToAlertS(null);
@@ -114,23 +118,42 @@ export function useNavstraSocket(wsUrl = DEFAULT_WS_URL) {
       const attackActive = Boolean(pkt.Spoof_Flag) || Boolean(pkt.Jam_Flag);
       const isBelow40 = trust < 40;
 
+      // Strip heavy embedded History before storing single packet
+      const { History: incomingHistory, ...cleanPkt } = pkt;
+
       // Update prev & latest refs/state
       if (latestRef.current) setPrev(latestRef.current);
-      latestRef.current = pkt;
-      setLatest(pkt);
+      latestRef.current = cleanPkt;
+      setLatest(cleanPkt);
 
-      // Update 120-sample (60 s) rolling buffer, deduplicating paused heartbeats
-      const sampleKey = `${pkt.Source || "SIM"}:${tMs}`;
-      setHistory((cur) => {
+      // Pure ref-backed 120-sample (60 s) rolling buffer (immune to StrictMode double-invoke)
+      if (Array.isArray(incomingHistory) && incomingHistory.length > 0) {
+        const seeded = incomingHistory.slice(-MAX_HISTORY);
+        historyRef.current = seeded;
+        const lastSeed = seeded[seeded.length - 1];
+        lastSampleKeyRef.current = `${lastSeed.Source || "SIM"}:${Number(lastSeed.Time_ms) || 0}`;
+        setHistory(seeded);
+      } else {
+        const sampleKey = `${cleanPkt.Source || "SIM"}:${tMs}`;
+        const cur = historyRef.current;
+        let next;
         if (lastSampleKeyRef.current === sampleKey && cur.length > 0) {
-          const next = cur.slice();
-          next[next.length - 1] = pkt;
-          return next;
+          next = cur.slice();
+          next[next.length - 1] = cleanPkt;
+        } else {
+          // If backend restarted or Time_ms jumped backward sharply, start a fresh trail
+          const prevMs = cur.length > 0 ? Number(cur[cur.length - 1].Time_ms) || 0 : -1;
+          if (tMs < prevMs) {
+            next = [cleanPkt];
+          } else {
+            next = [...cur, cleanPkt];
+            if (next.length > MAX_HISTORY) next = next.slice(next.length - MAX_HISTORY);
+          }
+          lastSampleKeyRef.current = sampleKey;
         }
-        lastSampleKeyRef.current = sampleKey;
-        const next = [...cur, pkt];
-        return next.length > MAX_HISTORY ? next.slice(next.length - MAX_HISTORY) : next;
-      });
+        historyRef.current = next;
+        setHistory(next);
+      }
 
       // Log mode switches
       if (prevModeRef.current && prevModeRef.current !== mode) {
@@ -163,14 +186,14 @@ export function useNavstraSocket(wsUrl = DEFAULT_WS_URL) {
             : `TrustScore plunged below 40 (${trust.toFixed(1)})`;
         pushEvent("CRIT", "ALERT", `!! SPOOF/JAM !! ${alertLabel}`, tMs);
 
-        if (attackStartMsRef.current != null) {
+        if (attackStartMsRef.current !== null && attackStartMsRef.current !== undefined) {
           const tta = Math.max(0, (tMs - attackStartMsRef.current) / 1000);
           const rounded = Number(tta.toFixed(2));
           setTimeToAlertS(rounded);
           setIsMeasuringTta(false);
           attackStartMsRef.current = null;
           pushEvent("CRIT", "TTA", `Time-to-Alert: ${rounded.toFixed(2)} s`, tMs);
-        } else if (pkt.Time_to_Alert_s != null) {
+        } else if (pkt.Time_to_Alert_s !== null && pkt.Time_to_Alert_s !== undefined) {
           setTimeToAlertS(Number(pkt.Time_to_Alert_s));
           setIsMeasuringTta(false);
         }

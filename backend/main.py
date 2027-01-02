@@ -257,7 +257,7 @@ class NavstraTelemetryHub:
             emitted.append(packet)
         return emitted
 
-    def current_status_snapshot(self) -> Dict[str, Any]:
+    def current_status_snapshot(self, include_history: bool = False) -> Dict[str, Any]:
         """Return latest telemetry packet with synced live flags & event list."""
         base = dict(self.latest_packet) if self.latest_packet else {}
         base["Paused"] = self.paused
@@ -278,6 +278,8 @@ class NavstraTelemetryHub:
         base["Spoof_Event_Count"] = self.spoof_event_count
         base["Blackbox_Count"] = len(self.blackbox)
         base["Events"] = list(self.events)[:25]
+        if include_history:
+            base["History"] = list(self.history)[-120:]
         return base
 
     def reset(self) -> None:
@@ -487,15 +489,22 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:8501",
+        "http://127.0.0.1:8501",
+    ],
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
 )
 
 
 @app.get("/api/health")
-async def get_health() -> Dict[str, Any]:
+def get_health() -> Dict[str, Any]:
     return {
         "status": "ok",
         "source": hub.source,
@@ -509,7 +518,7 @@ async def get_health() -> Dict[str, Any]:
 
 
 @app.get("/api/ports")
-async def get_serial_ports() -> Dict[str, Any]:
+def get_serial_ports() -> Dict[str, Any]:
     """Return available USB-Serial COM ports for Live ESP32-S3 mode."""
     ports = list_serial_ports()
     return {
@@ -523,7 +532,7 @@ async def get_serial_ports() -> Dict[str, Any]:
 
 
 @app.get("/api/export-csv")
-async def export_blackbox_csv():
+def export_blackbox_csv():
     """Download the complete session Black-Box telemetry log as .csv."""
     if not hub.blackbox:
         return JSONResponse(status_code=404, content={"detail": "No telemetry recorded yet."})
@@ -543,8 +552,8 @@ async def websocket_telemetry(websocket: WebSocket) -> None:
     await websocket.accept()
     hub.clients.add(websocket)
     try:
-        # Send immediate snapshot on connect
-        await websocket.send_json(hub.current_status_snapshot())
+        # Send immediate snapshot WITH rolling 60s history so refresh never shows blank charts
+        await websocket.send_json(hub.current_status_snapshot(include_history=True))
         while True:
             payload = await websocket.receive_json()
             if not isinstance(payload, dict):
@@ -559,8 +568,11 @@ async def websocket_telemetry(websocket: WebSocket) -> None:
                     "message": msg,
                 }
             )
-            # Push updated state instantly so UI reacts with zero 500 ms wait
-            await hub.broadcast(hub.current_status_snapshot())
+            # Push updated state instantly (include reset history on reset/switch_source)
+            cmd_name = str(payload.get("cmd", "")).strip().lower()
+            await hub.broadcast(
+                hub.current_status_snapshot(include_history=(cmd_name in ("reset", "switch_source")))
+            )
     except WebSocketDisconnect:
         pass
     except Exception:

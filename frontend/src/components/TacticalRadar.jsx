@@ -34,20 +34,26 @@ export default function TacticalRadar({ history = [], latest = null, audioEnable
   const sweepRef = useRef(0);
   const pingWaveRef = useRef(0); // 0..1 expanding visual ripple synced with sonar ping
 
-  // Keep latest props in a ref so the 60 FPS rAF loop never re-mounts or lags React
-  dataRef.current = { history, latest, audioEnabled };
-  if (!originRef.current && latest && latest.Trusted_Lat && latest.Trusted_Lon) {
-    originRef.current = {
-      lat: Number(latest.Trusted_Lat),
-      lon: Number(latest.Trusted_Lon),
-    };
-  }
-  if (history.length <= 1 && latest && latest.Time_ms <= 1000 && latest.Trusted_Lat) {
-    originRef.current = {
-      lat: Number(latest.Trusted_Lat),
-      lon: Number(latest.Trusted_Lon),
-    };
-  }
+  // Sync latest props into ref inside an effect (React concurrent-safe)
+  useEffect(() => {
+    dataRef.current = { history, latest, audioEnabled };
+    if (!originRef.current && latest && latest.Trusted_Lat && latest.Trusted_Lon) {
+      originRef.current = {
+        lat: Number(latest.Trusted_Lat),
+        lon: Number(latest.Trusted_Lon),
+      };
+    } else if (
+      history.length <= 1 &&
+      latest &&
+      latest.Time_ms <= 1000 &&
+      latest.Trusted_Lat
+    ) {
+      originRef.current = {
+        lat: Number(latest.Trusted_Lat),
+        lon: Number(latest.Trusted_Lon),
+      };
+    }
+  }, [history, latest, audioEnabled]);
 
   useEffect(() => {
     const canvas = canvasRef.current;

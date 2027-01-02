@@ -148,7 +148,7 @@ export default function MetricGrid({
   let ttaAccent = "cyan";
   let ttaSubL = "Trigger S or J";
   let ttaSubLCls = "";
-  if (timeToAlertS != null) {
+  if (timeToAlertS !== null && timeToAlertS !== undefined) {
     ttaDisplay = `${Number(timeToAlertS).toFixed(2)} s`;
     ttaAccent = timeToAlertS > 1.5 ? "amber" : "green";
     ttaSubL = "LAST DETECTION";

@@ -29,6 +29,13 @@ export default function TacticalControls({
   const [portsError, setPortsError] = useState("");
   const [csvBusy, setCsvBusy] = useState(false);
   const [csvNote, setCsvNote] = useState("");
+  const csvTimerRef = React.useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (csvTimerRef.current) clearTimeout(csvTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (isBackendSerial) {
@@ -110,7 +117,8 @@ export default function TacticalControls({
       a.remove();
       URL.revokeObjectURL(url);
       setCsvNote("Downloaded!");
-      setTimeout(() => setCsvNote(""), 2500);
+      if (csvTimerRef.current) clearTimeout(csvTimerRef.current);
+      csvTimerRef.current = setTimeout(() => setCsvNote(""), 2500);
     } catch {
       setCsvNote("Backend offline");
     } finally {
@@ -204,7 +212,10 @@ export default function TacticalControls({
           <button
             type="button"
             disabled={!wsOpen}
-            onClick={resetSim}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              resetSim();
+            }}
             className="rounded-lg border border-naval-border bg-naval-panelAlt px-3 py-1.5 text-slate-200 transition hover:border-naval-cyan disabled:opacity-45"
           >
             ↺ Reset
