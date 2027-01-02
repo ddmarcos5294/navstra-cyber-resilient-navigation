@@ -1,3 +1,5 @@
+![NAVSTRA Banner](navstra.banner.png)
+
 # NAVSTRA v3.0 — Naval Command Console
 
 Mock telemetry simulator and project setup for the **Cyber-Resilient Hybrid Navigation System** (`Streamlit` + `Plotly` + `Pandas` + `PySerial`).
@@ -35,7 +37,22 @@ python -m pip install -r requirements.txt
 - **Live ESP32-S3 Serial Bridge (`serial_reader.py`)** — Switch between `Simulation Mode` and `Live ESP32-S3 Serial Mode` (COM port dropdown, `115200` baud), regex telemetry parser (`Mode: GPS | Trust: 100 | Lat: ... | Lon: ... | BaroAlt: ...`), and live `S`, `J`, `N` serial TX buttons.
 - **Black-Box CSV Export & Metrics** — Download full-session `.csv` log with auto-calculated **Time-to-Alert (s)** and **Total Spoofing Events Detected**.
 
-## Run the Dashboard (Complete v3.0 Console)
+## Run the React + FastAPI Console (Recommended)
+
+**Terminal 1 — FastAPI WebSocket Backend:**
+```powershell
+python -m pip install fastapi uvicorn websockets pyserial
+python -m uvicorn backend.main:app --reload --port 8000
+```
+
+**Terminal 2 — React (Vite + Tailwind) Frontend:**
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+## Run the Streamlit Dashboard (Legacy)
 
 ```powershell
 streamlit run app.py

@@ -22,6 +22,7 @@ import csv
 from datetime import datetime
 import html
 import io
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import streamlit as st
@@ -33,9 +34,13 @@ from simulator import NavstraSimulator
 # ---------------------------------------------------------------------------
 # Page Setup & Minimal Chrome Styling
 # ---------------------------------------------------------------------------
+_FAVICON_PATH = Path(__file__).parent / "frontend" / "public" / "favicon.png"
+if not _FAVICON_PATH.exists():
+    _FAVICON_PATH = Path(__file__).parent / "favicon.png"
+
 st.set_page_config(
     page_title="NAVSTRA Naval Command Console",
-    page_icon="⚓",
+    page_icon=str(_FAVICON_PATH) if _FAVICON_PATH.exists() else "⚓",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
